@@ -1,477 +1,107 @@
--- MRRI . MM2 | Neon Edition (Luau)
+if not game:IsLoaded() then game.Loaded:Wait() end
 
-local Players = game:GetService("Players")
-local RS = game:GetService("RunService")
-local TS = game:GetService("TweenService")
-local UIS = game:GetService("UserInputService")
-local LP = Players.LocalPlayer
-local Cam = workspace.CurrentCamera
+getgenv().Services = setmetatable({}, {
+    __index = function(self, index)
+        local service = game:GetService(index)
+        self[index] = service
+        return service
+    end
+})
 
-local S = {esp=false, speed=false, fly=false, gun=false, farm=false}
-local SPEED_VAL, FLY_SPEED = 40, 60
+local Players = Services.Players
+local RS = Services.RunService
+local TS = Services.TweenService
+local VirtualUser = Services.VirtualUser
+local LocalPlayer = Players.LocalPlayer
 
--- ========= helpers =========
-local function hrp(plr)
-    local c = (plr or LP).Character
-    return c and c:FindFirstChild("HumanoidRootPart")
+-- Anti AFK
+if game.PlaceId ~= 286090429 then
+    LocalPlayer.Idled:Connect(function()
+        VirtualUser:Button2Down(Vector2.new(), workspace.CurrentCamera.CFrame)
+        task.wait(1)
+        VirtualUser:Button2Up(Vector2.new(), workspace.CurrentCamera.CFrame)
+    end)
 end
 
-local function hasTool(plr, name)
-    local c, b = plr.Character, plr:FindFirstChild("Backpack")
-    return (c and c:FindFirstChild(name)) or (b and b:FindFirstChild(name))
-end
-
-local function getRole(plr)
-    if hasTool(plr, "Knife") then return "Murderer" end
-    if hasTool(plr, "Gun") then return "Sheriff" end
-    return "Innocent"
-end
-
-local function findByRole(role)
-    for _, p in ipairs(Players:GetPlayers()) do
-        if p ~= LP and getRole(p) == role then return p end
-    end
-end
-
--- ========= ESP =========
-local COLORS = {
-    Murderer = Color3.fromRGB(255, 0, 0),
-    Sheriff  = Color3.fromRGB(0, 120, 255),
-    Innocent = Color3.fromRGB(0, 255, 80),
-}
-local hl = {}
-
-local function clearESP()
-    for p, h in pairs(hl) do h:Destroy() hl[p] = nil end
-end
-
-task.spawn(function()
-    while true do
-        task.wait(0.3)
-        if S.esp then
-            for _, p in ipairs(Players:GetPlayers()) do
-                if p ~= LP and p.Character then
-                    local h = hl[p]
-                    if not h or not h.Parent then
-                        h = Instance.new("Highlight")
-                        h.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
-                        h.FillTransparency = 0.5
-                        h.OutlineTransparency = 0
-                        h.Parent = p.Character
-                        hl[p] = h
-                    end
-                    h.Adornee = p.Character
-                    local c = COLORS[getRole(p)]
-                    h.FillColor, h.OutlineColor = c, c
-                end
-            end
-        else
-            clearESP()
-        end
-    end
-end)
-
-Players.PlayerRemoving:Connect(function(p)
-    if hl[p] then hl[p]:Destroy() hl[p] = nil end
-end)
-
--- ========= Speed =========
-RS.Heartbeat:Connect(function()
-    local c = LP.Character
-    local hum = c and c:FindFirstChildOfClass("Humanoid")
-    if hum and S.speed then hum.WalkSpeed = SPEED_VAL end
-end)
-
--- ========= Fly =========
-local bv, bg
-local function stopFly()
-    if bv then bv:Destroy() bv = nil end
-    if bg then bg:Destroy() bg = nil end
-    local c = LP.Character
-    local hum = c and c:FindFirstChildOfClass("Humanoid")
-    if hum then hum.PlatformStand = false end
-end
-
-RS.RenderStepped:Connect(function()
-    local r = hrp()
-    local hum = LP.Character and LP.Character:FindFirstChildOfClass("Humanoid")
-    if S.fly and r and hum then
-        if not bv then
-            bv = Instance.new("BodyVelocity")
-            bv.MaxForce = Vector3.new(1e9, 1e9, 1e9)
-            bv.Parent = r
-            bg = Instance.new("BodyGyro")
-            bg.MaxTorque = Vector3.new(1e9, 1e9, 1e9)
-            bg.P = 9e4
-            bg.Parent = r
-        end
-        hum.PlatformStand = true
-        local dir = hum.MoveDirection
-        local look = Cam.CFrame
-        local v = Vector3.zero
-        if dir.Magnitude > 0 then
-            local flat = Vector3.new(look.LookVector.X, 0, look.LookVector.Z)
-            local fwd = flat.Magnitude > 0 and dir:Dot(flat.Unit) or 0
-            v = dir + Vector3.new(0, look.LookVector.Y * fwd, 0)
-        end
-        if UIS:IsKeyDown(Enum.KeyCode.Space) then v += Vector3.new(0, 1, 0) end
-        if UIS:IsKeyDown(Enum.KeyCode.LeftControl) then v -= Vector3.new(0, 1, 0) end
-        bv.Velocity = v * FLY_SPEED
-        bg.CFrame = look
-    elseif bv then
-        stopFly()
-    end
-end)
-
--- ========= Auto Gun =========
-local busy = false
-local function grabGun(drop)
-    if busy or not S.gun then return end
-    if getRole(LP) == "Murderer" then return end
-    local r = hrp()
-    if not r then return end
-    busy = true
-    local back = r.CFrame
-    task.wait(0.15)
-    if drop and drop.Parent then
-        r.CFrame = drop.CFrame + Vector3.new(0, 2, 0)
-        if firetouchinterest then
-            pcall(function()
-                firetouchinterest(r, drop, 0)
-                firetouchinterest(r, drop, 1)
-            end)
-        end
-        task.wait(0.5)
-    end
-    r = hrp()
-    if r then r.CFrame = back end
-    busy = false
-end
-
-workspace.DescendantAdded:Connect(function(o)
-    if o.Name == "GunDrop" and o:IsA("BasePart") then
-        grabGun(o)
-    end
-end)
-
--- ========= Fling (مضبوط) =========
-local flinging = false
-local function fling(target)
-    if flinging or not target then return end
-    local char = LP.Character
-    local r, t = hrp(), hrp(target)
-    if not (char and r and t) then return end
-    flinging = true
-
-    local back = r.CFrame
-    local hum = char:FindFirstChildOfClass("Humanoid")
-    local saved = {}
-
-    -- وزن عالي وبدون احتكاك = قوة دفع أكبر
-    for _, p in ipairs(char:GetDescendants()) do
-        if p:IsA("BasePart") then
-            saved[p] = p.CustomPhysicalProperties
-            p.CustomPhysicalProperties = PhysicalProperties.new(100, 0.3, 0.5, 1, 1)
-            p.Massless = false
-        end
-    end
-
-    local bav = Instance.new("BodyAngularVelocity")
-    bav.MaxTorque = Vector3.new(1e9, 1e9, 1e9)
-    bav.AngularVelocity = Vector3.new(0, 1e5, 0)
-    bav.P = 1e9
-    bav.Parent = r
-
-    if hum then hum.PlatformStand = true end
-    local t0, flung = tick(), false
-
-    while tick() - t0 < 3.5 do
-        r, t = hrp(), hrp(target)
-        if not (r and t) then break end
-
-        -- لو الهدف انطلق بسرعة عالية = تم
-        if t.AssemblyLinearVelocity.Magnitude > 500 then
-            flung = true
-            break
-        end
-
-        -- يلزق على الهدف مع اهتزاز بسيط عشان الاصطدام يشتغل
-        local pred = t.Position + t.AssemblyLinearVelocity * 0.1
-        local off = Vector3.new(math.random(-10, 10) / 10, math.random(-5, 5) / 10, math.random(-10, 10) / 10)
-        r.CFrame = CFrame.new(pred + off)
-        r.AssemblyLinearVelocity = Vector3.new(5e4, 5e4, 5e4)
-        r.AssemblyAngularVelocity = Vector3.new(0, 1e5, 0)
-        RS.Heartbeat:Wait()
-    end
-
-    bav:Destroy()
-    for p, props in pairs(saved) do
-        if p.Parent then p.CustomPhysicalProperties = props end
-    end
-    if hum then hum.PlatformStand = false end
-
-    -- ثبّت نفسك ورجّعك مكانك
-    for _ = 1, 15 do
-        r = hrp()
-        if r then
-            r.AssemblyLinearVelocity = Vector3.zero
-            r.AssemblyAngularVelocity = Vector3.zero
-            r.CFrame = back
-        end
-        RS.Heartbeat:Wait()
-    end
-    flinging = false
-end
-
--- ========= Auto Farm Coins =========
-local function getContainer()
-    for _, m in ipairs(workspace:GetChildren()) do
-        local cc = m:FindFirstChild("CoinContainer")
-        if cc then return cc end
-    end
-end
-
-task.spawn(function()
-    while true do
-        task.wait(0.2)
-        if S.farm then
-            local cc = getContainer()
-            local r = hrp()
-            if cc and r then
-                for _, coin in ipairs(cc:GetChildren()) do
-                    if not S.farm then break end
-                    r = hrp()
-                    if not r then break end
-                    if coin:IsA("BasePart") and coin.Parent then
-                        local dist = (r.Position - coin.Position).Magnitude
-                        local tw = TS:Create(r, TweenInfo.new(dist / 28, Enum.EasingStyle.Linear),
-                            {CFrame = coin.CFrame})
-                        tw:Play()
-                        local t0 = tick()
-                        while tw.PlaybackState == Enum.PlaybackState.Playing
-                            and coin.Parent and S.farm and tick() - t0 < 8 do
-                            r.AssemblyLinearVelocity = Vector3.zero
-                            RS.Heartbeat:Wait()
-                        end
-                        tw:Cancel()
-                        task.wait(0.1)
-                    end
-                end
-            end
-        end
-    end
-end)
-
-RS.Stepped:Connect(function()
-    if S.farm and LP.Character then
-        for _, p in ipairs(LP.Character:GetDescendants()) do
-            if p:IsA("BasePart") then p.CanCollide = false end
-        end
-    end
-end)
-
--- ========= GUI: Neon =========
+-- ========= Neon Splash: MRRI > MM2 =========
 local gui = Instance.new("ScreenGui")
-gui.Name = "MRRIMM2"
+gui.Name = "MRRISplash"
 gui.ResetOnSpawn = false
+gui.IgnoreGuiInset = true
+gui.DisplayOrder = 999
 pcall(function() gui.Parent = (gethui and gethui()) or game:GetService("CoreGui") end)
-if not gui.Parent then gui.Parent = LP:WaitForChild("PlayerGui") end
+if not gui.Parent then gui.Parent = LocalPlayer:WaitForChild("PlayerGui") end
 
-local BG     = Color3.fromRGB(10, 8, 20)
-local BTN_BG = Color3.fromRGB(22, 18, 40)
-local neon   = {}
+-- خلفية متحركة
+local bg = Instance.new("Frame")
+bg.Size = UDim2.fromScale(1, 1)
+bg.BackgroundColor3 = Color3.new(1, 1, 1)
+bg.BorderSizePixel = 0
+bg.Parent = gui
+local grad = Instance.new("UIGradient", bg)
 
-local function corner(o, r) local c = Instance.new("UICorner", o) c.CornerRadius = UDim.new(0, r or 8) return c end
-local function stroke(o, t, col)
-    local s = Instance.new("UIStroke", o)
-    s.Thickness = t or 2
-    s.Color = col or Color3.fromRGB(0, 255, 255)
-    s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-    return s
+-- ألواح نيون عائمة
+local orbs = {}
+for i = 1, 14 do
+    local o = Instance.new("Frame")
+    local sz = math.random(30, 110)
+    o.Size = UDim2.fromOffset(sz, sz)
+    o.Position = UDim2.fromScale(math.random(), math.random())
+    o.BackgroundColor3 = Color3.fromHSV(math.random(), 0.9, 1)
+    o.BackgroundTransparency = 0.7
+    o.BorderSizePixel = 0
+    o.Parent = bg
+    Instance.new("UICorner", o).CornerRadius = UDim.new(1, 0)
+    orbs[i] = {f = o, vx = (math.random() - 0.5) * 0.05, vy = (math.random() - 0.5) * 0.05, ph = math.random() * 6}
 end
 
-local hue = 0
-RS.RenderStepped:Connect(function(dt)
-    hue = (hue + dt * 0.25) % 1
-    local c = Color3.fromHSV(hue, 0.85, 1)
-    for s in pairs(neon) do
-        if s.Parent then s.Color = c end
-    end
-end)
-
--- ---------- الواجهة الرئيسية ----------
-local frame = Instance.new("Frame")
-frame.Size = UDim2.fromOffset(210, 372)
-frame.Position = UDim2.new(0, 20, 0.5, -186)
-frame.BackgroundColor3 = BG
-frame.Active, frame.Draggable = true, true
-frame.Visible = false
-frame.Parent = gui
-corner(frame, 12)
-neon[stroke(frame, 2.5)] = true
-
-local pad = Instance.new("UIPadding", frame)
-pad.PaddingTop, pad.PaddingBottom = UDim.new(0, 8), UDim.new(0, 8)
-
-local layout = Instance.new("UIListLayout", frame)
-layout.Padding = UDim.new(0, 7)
-layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
-layout.SortOrder = Enum.SortOrder.LayoutOrder
+-- البطاقة
+local card = Instance.new("Frame")
+card.Size = UDim2.fromOffset(380, 190)
+card.Position = UDim2.new(0.5, -190, 0.5, -95)
+card.BackgroundColor3 = Color3.fromRGB(8, 6, 18)
+card.BackgroundTransparency = 0.15
+card.Parent = bg
+Instance.new("UICorner", card).CornerRadius = UDim.new(0, 16)
+local cs = Instance.new("UIStroke", card)
+cs.Thickness = 3
+cs.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 
 local title = Instance.new("TextLabel")
-title.Size = UDim2.new(1, 0, 0, 30)
+title.Size = UDim2.new(1, 0, 0, 60)
+title.Position = UDim2.fromOffset(0, 22)
 title.BackgroundTransparency = 1
-title.Text = "MRRI . MM2"
-title.TextColor3 = Color3.fromRGB(0, 255, 255)
+title.Text = "MRRI > MM2"
 title.Font = Enum.Font.GothamBlack
-title.TextSize = 18
-title.LayoutOrder = 0
-title.Parent = frame
+title.TextSize = 40
+title.TextColor3 = Color3.new(1, 1, 1)
+title.Parent = card
 local ts = Instance.new("UIStroke", title)
-ts.Thickness = 1.2
-ts.Color = Color3.fromRGB(255, 0, 255)
-
-local function button(text, order, cb)
-    local b = Instance.new("TextButton")
-    b.Size = UDim2.new(1, -20, 0, 32)
-    b.BackgroundColor3 = BTN_BG
-    b.TextColor3 = Color3.new(1, 1, 1)
-    b.Font = Enum.Font.GothamBold
-    b.TextSize = 13
-    b.Text = text
-    b.AutoButtonColor = false
-    b.LayoutOrder = order
-    b.Parent = frame
-    corner(b, 8)
-    local s = stroke(b, 1.6, Color3.fromRGB(120, 60, 255))
-    b.MouseEnter:Connect(function()
-        TS:Create(b, TweenInfo.new(0.15), {BackgroundColor3 = Color3.fromRGB(38, 28, 70)}):Play()
-    end)
-    b.MouseLeave:Connect(function()
-        TS:Create(b, TweenInfo.new(0.15), {BackgroundColor3 = BTN_BG}):Play()
-    end)
-    b.MouseButton1Click:Connect(function() cb(b, s) end)
-    return b, s
-end
-
-local function toggle(label, key, order, extra)
-    button(label .. ": OFF", order, function(b, s)
-        S[key] = not S[key]
-        b.Text = label .. (S[key] and ": ON" or ": OFF")
-        if S[key] then
-            neon[s] = true
-        else
-            neon[s] = nil
-            s.Color = Color3.fromRGB(120, 60, 255)
-        end
-        if extra then extra(S[key]) end
-    end)
-end
-
-toggle("ESP", "esp", 1)
-toggle("Speed", "speed", 2, function(on)
-    if not on then
-        local h = LP.Character and LP.Character:FindFirstChildOfClass("Humanoid")
-        if h then h.WalkSpeed = 16 end
-    end
-end)
-toggle("Fly", "fly", 3)
-toggle("Auto Gun", "gun", 4)
-toggle("Auto Farm Coins", "farm", 5)
-button("Fling Murderer", 6, function() fling(findByRole("Murderer")) end)
-button("Fling Sheriff", 7, function() fling(findByRole("Sheriff")) end)
-button("Close", 8, function()
-    S.esp, S.speed, S.fly, S.gun, S.farm = false, false, false, false, false
-    stopFly() clearESP() gui:Destroy()
-end)
-
-local credit = Instance.new("TextLabel")
-credit.Size = UDim2.new(1, 0, 0, 16)
-credit.BackgroundTransparency = 1
-credit.Text = "made by almrri"
-credit.TextColor3 = Color3.fromRGB(255, 0, 255)
-credit.Font = Enum.Font.GothamMedium
-credit.TextSize = 11
-credit.LayoutOrder = 9
-credit.Parent = frame
-
--- ---------- شاشة التحميل الوهمية ----------
-local load = Instance.new("Frame")
-load.Size = UDim2.fromOffset(340, 170)
-load.Position = UDim2.new(0.5, -170, 0.5, -85)
-load.BackgroundColor3 = BG
-load.Parent = gui
-corner(load, 14)
-neon[stroke(load, 3)] = true
-
-local lt = Instance.new("TextLabel")
-lt.Size = UDim2.new(1, 0, 0, 40)
-lt.Position = UDim2.fromOffset(0, 14)
-lt.BackgroundTransparency = 1
-lt.Text = "MRRI . MM2"
-lt.TextColor3 = Color3.fromRGB(0, 255, 255)
-lt.Font = Enum.Font.GothamBlack
-lt.TextSize = 28
-lt.Parent = load
-local lts = Instance.new("UIStroke", lt)
-lts.Thickness = 1.5
-lts.Color = Color3.fromRGB(255, 0, 255)
-
-local by = Instance.new("TextLabel")
-by.Size = UDim2.new(1, 0, 0, 20)
-by.Position = UDim2.fromOffset(0, 54)
-by.BackgroundTransparency = 1
-by.Text = "made by almrri"
-by.TextColor3 = Color3.fromRGB(255, 0, 255)
-by.Font = Enum.Font.GothamBold
-by.TextSize = 15
-by.Parent = load
-
-local barBg = Instance.new("Frame")
-barBg.Size = UDim2.new(1, -50, 0, 12)
-barBg.Position = UDim2.new(0, 25, 0, 100)
-barBg.BackgroundColor3 = Color3.fromRGB(25, 20, 45)
-barBg.Parent = load
-corner(barBg, 6)
-
-local barFill = Instance.new("Frame")
-barFill.Size = UDim2.new(0, 0, 1, 0)
-barFill.BackgroundColor3 = Color3.fromRGB(0, 255, 255)
-barFill.Parent = barBg
-corner(barFill, 6)
-local bfg = Instance.new("UIGradient", barFill)
-bfg.Color = ColorSequence.new(Color3.fromRGB(0, 255, 255), Color3.fromRGB(255, 0, 255))
+ts.Thickness = 2
 
 local status = Instance.new("TextLabel")
 status.Size = UDim2.new(1, 0, 0, 20)
-status.Position = UDim2.fromOffset(0, 124)
+status.Position = UDim2.fromOffset(0, 100)
 status.BackgroundTransparency = 1
 status.Text = "starting..."
-status.TextColor3 = Color3.fromRGB(190, 190, 220)
-status.Font = Enum.Font.Gotham
-status.TextSize = 12
-status.Parent = load
+status.Font = Enum.Font.GothamMedium
+status.TextSize = 13
+status.TextColor3 = Color3.fromRGB(200, 200, 230)
+status.Parent = card
 
-task.spawn(function()
-    local steps = {
-        {"loading modules...", 0.25},
-        {"bypassing anti-cheat...", 0.5},
-        {"injecting esp...", 0.75},
-        {"building gui...", 0.95},
-        {"done.", 1},
-    }
-    for _, st in ipairs(steps) do
-        status.Text = st[1]
-        TS:Create(barFill, TweenInfo.new(0.7, Enum.EasingStyle.Quad), {Size = UDim2.new(st[2], 0, 1, 0)}):Play()
-        task.wait(0.8)
-    end
-    task.wait(0.3)
-    TS:Create(load, TweenInfo.new(0.4), {BackgroundTransparency = 1}):Play()
-    for _, d in ipairs(load:GetDescendants()) do
-        if d:IsA("TextLabel") then TS:Create(d, TweenInfo.new(0.4), {TextTransparency = 1}):Play() end
-        if d:IsA("Frame") then TS:Create(d, TweenInfo.new(0.4), {BackgroundTransparency = 1}):Play() end
-    end
-    task.wait(0.45)
-    load:Destroy()
-    frame.Visible = true
-end)
+local barBg = Instance.new("Frame")
+barBg.Size = UDim2.new(1, -60, 0, 12)
+barBg.Position = UDim2.new(0, 30, 0, 135)
+barBg.BackgroundColor3 = Color3.fromRGB(25, 20, 45)
+barBg.Parent = card
+Instance.new("UICorner", barBg).CornerRadius = UDim.new(0, 6)
+local fill = Instance.new("Frame")
+fill.Size = UDim2.new(0, 0, 1, 0)
+fill.BackgroundColor3 = Color3.new(1, 1, 1)
+fill.Parent = barBg
+Instance.new("UICorner", fill).CornerRadius = UDim.new(0, 6)
+local fg = Instance.new("UIGradient", fill)
+
+-- أنيميشن
+local hue, t = 0, 0
+local conn = RS.RenderStepped:Connect(function(dt)
