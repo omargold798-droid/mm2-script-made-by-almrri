@@ -973,3 +973,9 @@ launcher.MouseLeave:Connect(function()
         }
     ):Play()
 end)
+task.wait(0.2)
+
+load:Destroy()
+
+launcher.Visible = true
+win.Visible = false
