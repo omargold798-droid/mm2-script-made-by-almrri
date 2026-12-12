@@ -933,7 +933,122 @@ launcher.MouseLeave:Connect(function()
         BackgroundColor3 = Color3.fromRGB(3, 3, 3),
     }):Play()
 end)
+-- ========= شاشة تحميل MRRI =========
 
--- يبدأ بالشعار ظاهرًا والمنيو مخفية
 win.Visible = false
-launcher.Visible = true
+launcher.Visible = false
+
+local loading = make("Frame", {
+    Size = UDim2.fromOffset(360, 190),
+    Position = UDim2.new(0.5, -180, 0.5, -95),
+    BackgroundColor3 = Color3.fromRGB(4, 4, 5),
+    ZIndex = 200,
+}, gui)
+
+round(loading, 18)
+
+local loadingStroke = make("UIStroke", {
+    Color = Color3.fromRGB(255, 255, 255),
+    Thickness = 2,
+    Transparency = 0,
+}, loading)
+
+local title = label(
+    loading,
+    "MRRI",
+    32,
+    Color3.fromRGB(255, 255, 255),
+    Enum.Font.GothamBlack,
+    UDim2.fromOffset(0, 22),
+    UDim2.new(1, 0, 0, 42),
+    Enum.TextXAlignment.Center
+)
+
+title.ZIndex = 201
+title.TextStrokeColor3 = Color3.fromRGB(255, 255, 255)
+title.TextStrokeTransparency = 0.2
+
+local subtitle = label(
+    loading,
+    "INITIALIZING...",
+    11,
+    Color3.fromRGB(180, 180, 180),
+    Enum.Font.GothamBold,
+    UDim2.fromOffset(0, 68),
+    UDim2.new(1, 0, 0, 20),
+    Enum.TextXAlignment.Center
+)
+
+subtitle.ZIndex = 201
+
+local barBack = make("Frame", {
+    Size = UDim2.new(1, -60, 0, 8),
+    Position = UDim2.fromOffset(30, 115),
+    BackgroundColor3 = Color3.fromRGB(25, 25, 25),
+    ZIndex = 201,
+}, loading)
+
+round(barBack, 5)
+
+local bar = make("Frame", {
+    Size = UDim2.new(0, 0, 1, 0),
+    BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+    ZIndex = 202,
+}, barBack)
+
+round(bar, 5)
+
+local percentText = label(
+    loading,
+    "Loading... 0%",
+    11,
+    Color3.fromRGB(170, 170, 170),
+    Enum.Font.Gotham,
+    UDim2.fromOffset(0, 140),
+    UDim2.new(1, 0, 0, 20),
+    Enum.TextXAlignment.Center
+)
+
+percentText.ZIndex = 201
+
+-- وميض النيون
+task.spawn(function()
+    while loading.Parent do
+        loadingStroke.Transparency =
+            0.1 + math.abs(math.sin(os.clock() * 3)) * 0.45
+        task.wait(0.03)
+    end
+end)
+
+-- تشغيل التحميل
+task.spawn(function()
+    local steps = {
+        {0.25, "Preparing interface..."},
+        {0.50, "Loading components..."},
+        {0.75, "Starting MRRI..."},
+        {1.00, "Ready"},
+    }
+
+    for _, step in ipairs(steps) do
+        local percent = math.floor(step[1] * 100)
+
+        subtitle.Text = step[2]
+        percentText.Text = "Loading... " .. percent .. "%"
+
+        TS:Create(
+            bar,
+            TweenInfo.new(0.8, Enum.EasingStyle.Quad),
+            {Size = UDim2.new(step[1], 0, 1, 0)}
+        ):Play()
+
+        task.wait(0.9)
+    end
+
+    task.wait(0.4)
+
+    loading:Destroy()
+
+    win.Visible = false
+    launcher.Visible = true
+end)
+
