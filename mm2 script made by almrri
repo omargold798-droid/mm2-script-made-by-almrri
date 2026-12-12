@@ -798,32 +798,6 @@ UIS.InputBegan:Connect(function(i, gp)
 end)
 
 showPage("Main")
-
--- ---------- شاشة التحميل الوهمية ----------
-local load = make("Frame", {
-    Size = UDim2.fromOffset(320, 150), Position = UDim2.new(0.5, -160, 0.5, -75), BackgroundColor3 = C.win,
-}, gui)
-round(load, 12)
-make("UIStroke", {Color = C.line, Thickness = 1}, load)
-label(load, "MRRI . MM2", 24, Color3.new(1, 1, 1), Enum.Font.GothamBlack, UDim2.fromOffset(0, 16), UDim2.new(1, 0, 0, 34), Enum.TextXAlignment.Center)
-label(load, "made by almrri", 13, C.on, Enum.Font.GothamBold, UDim2.fromOffset(0, 50), UDim2.new(1, 0, 0, 18), Enum.TextXAlignment.Center)
-local barBg = make("Frame", {Size = UDim2.new(1, -50, 0, 8), Position = UDim2.fromOffset(25, 92), BackgroundColor3 = C.row}, load)
-round(barBg, 4)
-local barFill = make("Frame", {Size = UDim2.new(0, 0, 1, 0), BackgroundColor3 = C.on}, barBg)
-round(barFill, 4)
-local status = label(load, "starting...", 12, C.dim, Enum.Font.Gotham, UDim2.fromOffset(0, 108), UDim2.new(1, 0, 0, 20), Enum.TextXAlignment.Center)
-
-task.spawn(function()
-    local steps = {{"loading modules...", 0.25}, {"bypassing anti-cheat...", 0.5}, {"injecting esp...", 0.75}, {"building gui...", 0.95}, {"done.", 1}}
-    for _, st in ipairs(steps) do
-        status.Text = st[1]
-        TS:Create(barFill, TweenInfo.new(0.6, Enum.EasingStyle.Quad), {Size = UDim2.new(st[2], 0, 1, 0)}):Play()
-        task.wait(0.7)
-    end
-    task.wait(0.2)
-    load:Destroy()
-    win.Visible = true
-end)
 -- ========= شعار MRRI النيون القابل للسحب =========
 
 local launcher = make("TextButton", {
@@ -832,29 +806,28 @@ local launcher = make("TextButton", {
     BackgroundColor3 = Color3.fromRGB(3, 3, 3),
     Text = "",
     AutoButtonColor = false,
-    Visible = false,
     Active = true,
-    ZIndex = 20,
+    ZIndex = 100,
 }, gui)
 
 round(launcher, 18)
 
-local launcherStroke = make("UIStroke", {
+local neonStroke = make("UIStroke", {
     Color = Color3.fromRGB(255, 255, 255),
     Thickness = 3,
     Transparency = 0,
 }, launcher)
 
-local launcherGradient = make("UIGradient", {
+local neonGradient = make("UIGradient", {
     Color = ColorSequence.new({
         ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255)),
-        ColorSequenceKeypoint.new(0.45, Color3.fromRGB(0, 0, 0)),
+        ColorSequenceKeypoint.new(0.5, Color3.fromRGB(0, 0, 0)),
         ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 255, 255)),
     }),
     Rotation = 45,
 }, launcher)
 
-local launcherText = label(
+local logoText = label(
     launcher,
     "MRRI",
     19,
@@ -865,57 +838,55 @@ local launcherText = label(
     Enum.TextXAlignment.Center
 )
 
-launcherText.ZIndex = 21
-launcherText.TextStrokeColor3 = Color3.fromRGB(255, 255, 255)
-launcherText.TextStrokeTransparency = 0
+logoText.ZIndex = 101
+logoText.TextStrokeColor3 = Color3.fromRGB(255, 255, 255)
+logoText.TextStrokeTransparency = 0
 
--- حفظ مكان الشعار
 local savedPosition = launcher.Position
 local dragging = false
 local dragStart
-local dragStartPosition
-local floatClock = 0
+local startPosition
 local clickStart
+local floatTime = 0
 
--- تحريك النيون
+-- حركة النيون
 task.spawn(function()
     while launcher.Parent do
-        launcherGradient.Rotation = (launcherGradient.Rotation + 2) % 360
-        launcherStroke.Transparency =
+        neonGradient.Rotation = (neonGradient.Rotation + 2) % 360
+        neonStroke.Transparency =
             0.05 + math.abs(math.sin(os.clock() * 3)) * 0.45
         task.wait(0.03)
     end
 end)
 
--- حركة الطفو الخفيفة
+-- حركة الطفو
 RS.RenderStepped:Connect(function(deltaTime)
-    if not launcher.Parent or dragging then return end
+    if dragging or not launcher.Parent then return end
 
-    floatClock += deltaTime
-
-    local floatingY = math.sin(floatClock * 2.2) * 8
+    floatTime += deltaTime
+    local offsetY = math.sin(floatTime * 2) * 7
 
     launcher.Position = UDim2.new(
         savedPosition.X.Scale,
         savedPosition.X.Offset,
         savedPosition.Y.Scale,
-        savedPosition.Y.Offset + floatingY
+        savedPosition.Y.Offset + offsetY
     )
 end)
 
--- بدء السحب أو الضغط
+-- بدء السحب
 launcher.InputBegan:Connect(function(input)
     if input.UserInputType == Enum.UserInputType.MouseButton1
         or input.UserInputType == Enum.UserInputType.Touch then
 
         dragging = true
-        clickStart = input.Position
         dragStart = input.Position
-        dragStartPosition = savedPosition
+        clickStart = input.Position
+        startPosition = savedPosition
     end
 end)
 
--- سحب الشعار بالماوس
+-- تحريك الشعار
 UIS.InputChanged:Connect(function(input)
     if not dragging then return end
 
@@ -925,57 +896,44 @@ UIS.InputChanged:Connect(function(input)
         local difference = input.Position - dragStart
 
         savedPosition = UDim2.new(
-            dragStartPosition.X.Scale,
-            dragStartPosition.X.Offset + difference.X,
-            dragStartPosition.Y.Scale,
-            dragStartPosition.Y.Offset + difference.Y
+            startPosition.X.Scale,
+            startPosition.X.Offset + difference.X,
+            startPosition.Y.Scale,
+            startPosition.Y.Offset + difference.Y
         )
 
         launcher.Position = savedPosition
     end
 end)
 
--- إنهاء السحب وفتح القائمة عند الضغط فقط
+-- الضغط أو إنهاء السحب
 UIS.InputEnded:Connect(function(input)
     if input.UserInputType ~= Enum.UserInputType.MouseButton1
         and input.UserInputType ~= Enum.UserInputType.Touch then
         return
     end
 
-    local movedDistance = (input.Position - clickStart).Magnitude
+    local moved = (input.Position - clickStart).Magnitude
     dragging = false
 
-    -- إذا لم يتحرك الشعار، يعتبر ذلك ضغطة لفتح القائمة
-    if movedDistance < 8 then
+    if moved < 8 then
         win.Visible = not win.Visible
     end
 end)
 
 -- تأثير عند مرور الماوس
 launcher.MouseEnter:Connect(function()
-    TS:Create(
-        launcher,
-        TweenInfo.new(0.2),
-        {
-            Size = UDim2.fromOffset(94, 94),
-            BackgroundColor3 = Color3.fromRGB(35, 35, 35),
-        }
-    ):Play()
+    TS:Create(launcher, TweenInfo.new(0.2), {
+        BackgroundColor3 = Color3.fromRGB(35, 35, 35),
+    }):Play()
 end)
 
 launcher.MouseLeave:Connect(function()
-    TS:Create(
-        launcher,
-        TweenInfo.new(0.2),
-        {
-            Size = UDim2.fromOffset(86, 86),
-            BackgroundColor3 = Color3.fromRGB(3, 3, 3),
-        }
-    ):Play()
+    TS:Create(launcher, TweenInfo.new(0.2), {
+        BackgroundColor3 = Color3.fromRGB(3, 3, 3),
+    }):Play()
 end)
-task.wait(0.2)
 
-load:Destroy()
-
-launcher.Visible = true
+-- يبدأ بالشعار ظاهرًا والمنيو مخفية
 win.Visible = false
+launcher.Visible = true
