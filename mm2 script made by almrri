@@ -1,4 +1,4 @@
--- MM2 Utility | Neon Edition (Luau)
+-- MRRI . MM2 | Neon Edition (Luau)
 
 local Players = game:GetService("Players")
 local RS = game:GetService("RunService")
@@ -154,27 +154,71 @@ workspace.DescendantAdded:Connect(function(o)
     end
 end)
 
--- ========= Fling =========
+-- ========= Fling (مضبوط) =========
 local flinging = false
 local function fling(target)
     if flinging or not target then return end
+    local char = LP.Character
     local r, t = hrp(), hrp(target)
-    if not (r and t) then return end
+    if not (char and r and t) then return end
     flinging = true
+
     local back = r.CFrame
-    local t0 = tick()
-    while tick() - t0 < 2.5 and hrp(target) and hrp() do
-        r = hrp()
-        r.CFrame = hrp(target).CFrame
-        r.AssemblyAngularVelocity = Vector3.new(0, 9e5, 0)
-        r.AssemblyLinearVelocity = Vector3.new(9e5, 9e5, 9e5)
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    local saved = {}
+
+    -- وزن عالي وبدون احتكاك = قوة دفع أكبر
+    for _, p in ipairs(char:GetDescendants()) do
+        if p:IsA("BasePart") then
+            saved[p] = p.CustomPhysicalProperties
+            p.CustomPhysicalProperties = PhysicalProperties.new(100, 0.3, 0.5, 1, 1)
+            p.Massless = false
+        end
+    end
+
+    local bav = Instance.new("BodyAngularVelocity")
+    bav.MaxTorque = Vector3.new(1e9, 1e9, 1e9)
+    bav.AngularVelocity = Vector3.new(0, 1e5, 0)
+    bav.P = 1e9
+    bav.Parent = r
+
+    if hum then hum.PlatformStand = true end
+    local t0, flung = tick(), false
+
+    while tick() - t0 < 3.5 do
+        r, t = hrp(), hrp(target)
+        if not (r and t) then break end
+
+        -- لو الهدف انطلق بسرعة عالية = تم
+        if t.AssemblyLinearVelocity.Magnitude > 500 then
+            flung = true
+            break
+        end
+
+        -- يلزق على الهدف مع اهتزاز بسيط عشان الاصطدام يشتغل
+        local pred = t.Position + t.AssemblyLinearVelocity * 0.1
+        local off = Vector3.new(math.random(-10, 10) / 10, math.random(-5, 5) / 10, math.random(-10, 10) / 10)
+        r.CFrame = CFrame.new(pred + off)
+        r.AssemblyLinearVelocity = Vector3.new(5e4, 5e4, 5e4)
+        r.AssemblyAngularVelocity = Vector3.new(0, 1e5, 0)
         RS.Heartbeat:Wait()
     end
-    r = hrp()
-    if r then
-        r.AssemblyAngularVelocity = Vector3.zero
-        r.AssemblyLinearVelocity = Vector3.zero
-        r.CFrame = back
+
+    bav:Destroy()
+    for p, props in pairs(saved) do
+        if p.Parent then p.CustomPhysicalProperties = props end
+    end
+    if hum then hum.PlatformStand = false end
+
+    -- ثبّت نفسك ورجّعك مكانك
+    for _ = 1, 15 do
+        r = hrp()
+        if r then
+            r.AssemblyLinearVelocity = Vector3.zero
+            r.AssemblyAngularVelocity = Vector3.zero
+            r.CFrame = back
+        end
+        RS.Heartbeat:Wait()
     end
     flinging = false
 end
@@ -228,14 +272,14 @@ end)
 
 -- ========= GUI: Neon =========
 local gui = Instance.new("ScreenGui")
-gui.Name = "MilkMM2Neon"
+gui.Name = "MRRIMM2"
 gui.ResetOnSpawn = false
 pcall(function() gui.Parent = (gethui and gethui()) or game:GetService("CoreGui") end)
 if not gui.Parent then gui.Parent = LP:WaitForChild("PlayerGui") end
 
-local BG      = Color3.fromRGB(10, 8, 20)
-local BTN_BG  = Color3.fromRGB(22, 18, 40)
-local neon    = {}  -- strokes اللي تتحرك ألوانها
+local BG     = Color3.fromRGB(10, 8, 20)
+local BTN_BG = Color3.fromRGB(22, 18, 40)
+local neon   = {}
 
 local function corner(o, r) local c = Instance.new("UICorner", o) c.CornerRadius = UDim.new(0, r or 8) return c end
 local function stroke(o, t, col)
@@ -246,19 +290,16 @@ local function stroke(o, t, col)
     return s
 end
 
--- لون نيون متحرك
 local hue = 0
 RS.RenderStepped:Connect(function(dt)
     hue = (hue + dt * 0.25) % 1
     local c = Color3.fromHSV(hue, 0.85, 1)
-    for s, mode in pairs(neon) do
-        if s.Parent then
-            if mode == "always" or mode == true then s.Color = c end
-        end
+    for s in pairs(neon) do
+        if s.Parent then s.Color = c end
     end
 end)
 
--- ---------- الواجهة الرئيسية (مخفية لين يخلص التحميل) ----------
+-- ---------- الواجهة الرئيسية ----------
 local frame = Instance.new("Frame")
 frame.Size = UDim2.fromOffset(210, 372)
 frame.Position = UDim2.new(0, 20, 0.5, -186)
@@ -267,7 +308,7 @@ frame.Active, frame.Draggable = true, true
 frame.Visible = false
 frame.Parent = gui
 corner(frame, 12)
-neon[stroke(frame, 2.5)] = "always"
+neon[stroke(frame, 2.5)] = true
 
 local pad = Instance.new("UIPadding", frame)
 pad.PaddingTop, pad.PaddingBottom = UDim.new(0, 8), UDim.new(0, 8)
@@ -280,7 +321,7 @@ layout.SortOrder = Enum.SortOrder.LayoutOrder
 local title = Instance.new("TextLabel")
 title.Size = UDim2.new(1, 0, 0, 30)
 title.BackgroundTransparency = 1
-title.Text = "MILK  •  MM2"
+title.Text = "MRRI . MM2"
 title.TextColor3 = Color3.fromRGB(0, 255, 255)
 title.Font = Enum.Font.GothamBlack
 title.TextSize = 18
@@ -318,7 +359,7 @@ local function toggle(label, key, order, extra)
         S[key] = not S[key]
         b.Text = label .. (S[key] and ": ON" or ": OFF")
         if S[key] then
-            neon[s] = "always"            -- شغّال = نيون متحرك
+            neon[s] = true
         else
             neon[s] = nil
             s.Color = Color3.fromRGB(120, 60, 255)
@@ -361,13 +402,13 @@ load.Position = UDim2.new(0.5, -170, 0.5, -85)
 load.BackgroundColor3 = BG
 load.Parent = gui
 corner(load, 14)
-neon[stroke(load, 3)] = "always"
+neon[stroke(load, 3)] = true
 
 local lt = Instance.new("TextLabel")
 lt.Size = UDim2.new(1, 0, 0, 40)
 lt.Position = UDim2.fromOffset(0, 14)
 lt.BackgroundTransparency = 1
-lt.Text = "MILK  •  MM2"
+lt.Text = "MRRI . MM2"
 lt.TextColor3 = Color3.fromRGB(0, 255, 255)
 lt.Font = Enum.Font.GothamBlack
 lt.TextSize = 28
