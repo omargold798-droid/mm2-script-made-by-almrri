@@ -1,107 +1,826 @@
-if not game:IsLoaded() then game.Loaded:Wait() end
+-- MRRI . MM2 | add me discord: ry6r (Luau)
 
-getgenv().Services = setmetatable({}, {
-    __index = function(self, index)
-        local service = game:GetService(index)
-        self[index] = service
-        return service
+local Players = game:GetService("Players")
+local RS = game:GetService("RunService")
+local TS = game:GetService("TweenService")
+local UIS = game:GetService("UserInputService")
+local VU = game:GetService("VirtualUser")
+local HttpService = game:GetService("HttpService")
+local LP = Players.LocalPlayer
+local Cam = workspace.CurrentCamera
+
+local S = {
+    farm=false, farmMode="Nearest", gun=false, knife=false, endround=false,
+    esp=false, xray=false, afk=true, dodge=false,
+    speed=false, fly=false, noclip=false, ijump=false,
+    webhook=false,
+}
+local SPEED_VAL, FLY_SPEED = 40, 60
+local WEBHOOK_URL = ""
+
+-- ========= helpers =========
+local function hrp(plr)
+    local c = (plr or LP).Character
+    return c and c:FindFirstChild("HumanoidRootPart")
+end
+
+local function hasTool(plr, name)
+    local c, b = plr.Character, plr:FindFirstChild("Backpack")
+    return (c and c:FindFirstChild(name)) or (b and b:FindFirstChild(name))
+end
+
+local function getRole(plr)
+    if hasTool(plr, "Knife") then return "Murderer" end
+    if hasTool(plr, "Gun") then return "Sheriff" end
+    return "Innocent"
+end
+
+local function findByRole(role)
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= LP and getRole(p) == role then return p end
     end
-})
+end
 
-local Players = Services.Players
-local RS = Services.RunService
-local TS = Services.TweenService
-local VirtualUser = Services.VirtualUser
-local LocalPlayer = Players.LocalPlayer
+local function findPlayer(name)
+    name = (name or ""):lower():gsub("%s+", "")
+    if name == "" then return nil end
+    local partial
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= LP then
+            local u, d = p.Name:lower(), p.DisplayName:lower()
+            if u == name or d == name then return p end
+            if not partial and (u:sub(1, #name) == name or d:sub(1, #name) == name) then partial = p end
+        end
+    end
+    if partial then return partial end
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= LP and (p.Name:lower():find(name, 1, true) or p.DisplayName:lower():find(name, 1, true)) then
+            return p
+        end
+    end
+end
 
--- Anti AFK
-if game.PlaceId ~= 286090429 then
-    LocalPlayer.Idled:Connect(function()
-        VirtualUser:Button2Down(Vector2.new(), workspace.CurrentCamera.CFrame)
+local function equip(tool)
+    local hum = LP.Character and LP.Character:FindFirstChildOfClass("Humanoid")
+    if hum and tool and tool.Parent ~= LP.Character then hum:EquipTool(tool) end
+end
+
+-- ========= Anti AFK =========
+LP.Idled:Connect(function()
+    if not S.afk then return end
+    VU:CaptureController()
+    VU:ClickButton2(Vector2.new())
+end)
+
+-- ========= ESP (Roles) =========
+local COLORS = {
+    Murderer = Color3.fromRGB(255, 0, 0),
+    Sheriff  = Color3.fromRGB(0, 120, 255),
+    Innocent = Color3.fromRGB(0, 255, 80),
+}
+local hl = {}
+local function clearESP()
+    for p, h in pairs(hl) do h:Destroy() hl[p] = nil end
+end
+
+task.spawn(function()
+    while true do
+        task.wait(0.3)
+        if S.esp then
+            for _, p in ipairs(Players:GetPlayers()) do
+                if p ~= LP and p.Character then
+                    local h = hl[p]
+                    if not h or not h.Parent then
+                        h = Instance.new("Highlight")
+                        h.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+                        h.FillTransparency = 0.5
+                        h.OutlineTransparency = 0
+                        h.Parent = p.Character
+                        hl[p] = h
+                    end
+                    h.Adornee = p.Character
+                    local c = COLORS[getRole(p)]
+                    h.FillColor, h.OutlineColor = c, c
+                end
+            end
+        else
+            clearESP()
+        end
+    end
+end)
+
+Players.PlayerRemoving:Connect(function(p)
+    if hl[p] then hl[p]:Destroy() hl[p] = nil end
+end)
+
+-- ========= Speed =========
+RS.Heartbeat:Connect(function()
+    local hum = LP.Character and LP.Character:FindFirstChildOfClass("Humanoid")
+    if hum and S.speed then hum.WalkSpeed = SPEED_VAL end
+end)
+
+-- ========= Fly =========
+local bv, bg
+local function stopFly()
+    if bv then bv:Destroy() bv = nil end
+    if bg then bg:Destroy() bg = nil end
+    local hum = LP.Character and LP.Character:FindFirstChildOfClass("Humanoid")
+    if hum then hum.PlatformStand = false end
+end
+
+RS.RenderStepped:Connect(function()
+    local r = hrp()
+    local hum = LP.Character and LP.Character:FindFirstChildOfClass("Humanoid")
+    if S.fly and r and hum then
+        if not bv then
+            bv = Instance.new("BodyVelocity")
+            bv.MaxForce = Vector3.new(1e9, 1e9, 1e9)
+            bv.Parent = r
+            bg = Instance.new("BodyGyro")
+            bg.MaxTorque = Vector3.new(1e9, 1e9, 1e9)
+            bg.P = 9e4
+            bg.Parent = r
+        end
+        hum.PlatformStand = true
+        local dir, look = hum.MoveDirection, Cam.CFrame
+        local v = Vector3.zero
+        if dir.Magnitude > 0 then
+            local flat = Vector3.new(look.LookVector.X, 0, look.LookVector.Z)
+            local fwd = flat.Magnitude > 0 and dir:Dot(flat.Unit) or 0
+            v = dir + Vector3.new(0, look.LookVector.Y * fwd, 0)
+        end
+        if UIS:IsKeyDown(Enum.KeyCode.Space) then v += Vector3.new(0, 1, 0) end
+        if UIS:IsKeyDown(Enum.KeyCode.LeftControl) then v -= Vector3.new(0, 1, 0) end
+        bv.Velocity = v * FLY_SPEED
+        bg.CFrame = look
+    elseif bv then
+        stopFly()
+    end
+end)
+
+-- ========= Noclip (+ farm) =========
+RS.Stepped:Connect(function()
+    if (S.noclip or S.farm) and LP.Character then
+        for _, p in ipairs(LP.Character:GetDescendants()) do
+            if p:IsA("BasePart") then p.CanCollide = false end
+        end
+    end
+end)
+
+-- ========= Infinite Jump =========
+UIS.JumpRequest:Connect(function()
+    if S.ijump then
+        local hum = LP.Character and LP.Character:FindFirstChildOfClass("Humanoid")
+        if hum then hum:ChangeState(Enum.HumanoidStateType.Jumping) end
+    end
+end)
+
+-- ========= Xray =========
+local xrayParts = {}
+local function setXray(on)
+    if on then
+        for _, o in ipairs(workspace:GetDescendants()) do
+            if o:IsA("BasePart") and o.Transparency < 0.6 and o.Name ~= "Terrain" then
+                local isChar = false
+                for _, p in ipairs(Players:GetPlayers()) do
+                    if p.Character and o:IsDescendantOf(p.Character) then isChar = true break end
+                end
+                if not isChar then
+                    xrayParts[o] = o.Transparency
+                    o.Transparency = 0.6
+                end
+            end
+        end
+    else
+        for o, t in pairs(xrayParts) do
+            if o.Parent then o.Transparency = t end
+        end
+        xrayParts = {}
+    end
+end
+
+-- ========= Auto Grab Gun =========
+local busy = false
+local function grabGun(drop)
+    if busy or not S.gun then return end
+    if getRole(LP) == "Murderer" then return end
+    local r = hrp()
+    if not r then return end
+    busy = true
+    local back = r.CFrame
+    task.wait(0.15)
+    if drop and drop.Parent then
+        r.CFrame = drop.CFrame + Vector3.new(0, 2, 0)
+        if firetouchinterest then
+            pcall(function()
+                firetouchinterest(r, drop, 0)
+                firetouchinterest(r, drop, 1)
+            end)
+        end
+        task.wait(0.5)
+    end
+    r = hrp()
+    if r then r.CFrame = back end
+    busy = false
+end
+
+workspace.DescendantAdded:Connect(function(o)
+    if o.Name == "GunDrop" and o:IsA("BasePart") then grabGun(o) end
+end)
+
+-- ========= Fling =========
+local flinging = false
+local function fling(target)
+    if flinging or not target then return end
+    local char = LP.Character
+    local r, t = hrp(), hrp(target)
+    if not (char and r and t) then return end
+    flinging = true
+
+    local back = r.CFrame
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    local saved = {}
+    for _, p in ipairs(char:GetDescendants()) do
+        if p:IsA("BasePart") then
+            saved[p] = p.CustomPhysicalProperties
+            p.CustomPhysicalProperties = PhysicalProperties.new(100, 0.3, 0.5, 1, 1)
+            p.Massless = false
+        end
+    end
+
+    local bav = Instance.new("BodyAngularVelocity")
+    bav.MaxTorque = Vector3.new(1e9, 1e9, 1e9)
+    bav.AngularVelocity = Vector3.new(0, 1e5, 0)
+    bav.P = 1e9
+    bav.Parent = r
+    if hum then hum.PlatformStand = true end
+
+    local t0 = tick()
+    while tick() - t0 < 3.5 do
+        r, t = hrp(), hrp(target)
+        if not (r and t) then break end
+        if t.AssemblyLinearVelocity.Magnitude > 500 then break end
+        local pred = t.Position + t.AssemblyLinearVelocity * 0.1
+        local off = Vector3.new(math.random(-10, 10) / 10, math.random(-5, 5) / 10, math.random(-10, 10) / 10)
+        r.CFrame = CFrame.new(pred + off)
+        r.AssemblyLinearVelocity = Vector3.new(5e4, 5e4, 5e4)
+        r.AssemblyAngularVelocity = Vector3.new(0, 1e5, 0)
+        RS.Heartbeat:Wait()
+    end
+
+    bav:Destroy()
+    for p, props in pairs(saved) do
+        if p.Parent then p.CustomPhysicalProperties = props end
+    end
+    if hum then hum.PlatformStand = false end
+    for _ = 1, 15 do
+        r = hrp()
+        if r then
+            r.AssemblyLinearVelocity = Vector3.zero
+            r.AssemblyAngularVelocity = Vector3.zero
+            r.CFrame = back
+        end
+        RS.Heartbeat:Wait()
+    end
+    flinging = false
+end
+
+-- ========= Kill All (لو أنت القاتل) =========
+local killing = false
+local function killAll()
+    if killing or getRole(LP) ~= "Murderer" then return end
+    local knife = hasTool(LP, "Knife")
+    local r = hrp()
+    if not (knife and r) then return end
+    killing = true
+    local back = r.CFrame
+    equip(knife)
+    task.wait(0.2)
+    for _, p in ipairs(Players:GetPlayers()) do
+        local t = hrp(p)
+        local hum = p.Character and p.Character:FindFirstChildOfClass("Humanoid")
+        if p ~= LP and t and hum and hum.Health > 0 then
+            local t0 = tick()
+            while hum.Health > 0 and tick() - t0 < 1.2 and hrp() and hrp(p) do
+                hrp().CFrame = hrp(p).CFrame * CFrame.new(0, 0, 1.5)
+                pcall(function() knife:Activate() end)
+                if firetouchinterest and knife:FindFirstChild("Handle") then
+                    pcall(function()
+                        firetouchinterest(knife.Handle, hrp(p), 0)
+                        firetouchinterest(knife.Handle, hrp(p), 1)
+                    end)
+                end
+                RS.Heartbeat:Wait()
+            end
+        end
+    end
+    r = hrp()
+    if r then r.CFrame = back end
+    killing = false
+end
+
+-- ========= Shoot Murderer =========
+local function shootMurderer()
+    local gun = hasTool(LP, "Gun")
+    local m = findByRole("Murderer")
+    local mr = m and hrp(m)
+    if not (gun and mr) then return end
+    equip(gun)
+    task.wait(0.2)
+    local r = hrp()
+    local back = r and r.CFrame
+    if r then r.CFrame = mr.CFrame * CFrame.new(0, 0, 12) end
+    task.wait(0.1)
+    pcall(function()
+        gun.KnifeLocal.CreateBeam.RemoteFunction:InvokeServer(1, mr.Position, "AH2")
+    end)
+    task.wait(0.15)
+    r = hrp()
+    if r and back then r.CFrame = back end
+end
+
+-- ========= Auto End Round (لو أنت القاتل) =========
+task.spawn(function()
+    while true do
         task.wait(1)
-        VirtualUser:Button2Up(Vector2.new(), workspace.CurrentCamera.CFrame)
+        if S.endround and getRole(LP) == "Murderer" then killAll() end
+    end
+end)
+
+-- ========= Auto Dodge (قرب القاتل) =========
+task.spawn(function()
+    while true do
+        task.wait(0.1)
+        if S.dodge and getRole(LP) ~= "Murderer" then
+            local m = findByRole("Murderer")
+            local mr, r = m and hrp(m), hrp()
+            if mr and r then
+                local d = r.Position - mr.Position
+                if d.Magnitude < 12 then r.CFrame = r.CFrame + d.Unit * 30 end
+            end
+        end
+    end
+end)
+
+-- ========= Dodge Thrown Knife =========
+task.spawn(function()
+    while true do
+        task.wait(0.05)
+        if S.knife and getRole(LP) ~= "Murderer" then
+            local k = workspace:FindFirstChild("ThrowingKnife", true)
+            local r = hrp()
+            if k and k:IsA("BasePart") and r then
+                local vel = k.AssemblyLinearVelocity
+                local rel = r.Position - k.Position
+                if vel.Magnitude > 5 and rel.Magnitude < 35 and rel.Unit:Dot(vel.Unit) > 0.7 then
+                    local side = vel.Unit:Cross(Vector3.yAxis)
+                    r.CFrame = r.CFrame + side * 8
+                    task.wait(0.4)
+                end
+            end
+        end
+    end
+end)
+
+-- ========= Teleports =========
+local function tpTo(cf)
+    local r = hrp()
+    if r and cf then r.CFrame = cf + Vector3.new(0, 3, 0) end
+end
+
+local function tpMap()
+    for _, m in ipairs(workspace:GetChildren()) do
+        if m:IsA("Model") and m:FindFirstChild("CoinContainer") then
+            local sp = m:FindFirstChild("Spawns")
+            local part = sp and sp:FindFirstChildWhichIsA("BasePart", true)
+            tpTo(part and part.CFrame or m:GetPivot())
+            return
+        end
+    end
+end
+
+local function tpLobby()
+    local lobby = workspace:FindFirstChild("Lobby")
+    local sp = lobby and lobby:FindFirstChild("Spawns")
+    local part = sp and sp:FindFirstChildWhichIsA("BasePart", true)
+    if part then tpTo(part.CFrame) end
+end
+
+-- ========= Auto Farm Coins =========
+local function getContainer()
+    for _, m in ipairs(workspace:GetChildren()) do
+        local cc = m:FindFirstChild("CoinContainer")
+        if cc then return cc end
+    end
+end
+
+local visited, lastCC = {}, nil
+task.spawn(function()
+    while true do
+        task.wait(0.15)
+        if S.farm then
+            local cc, r = getContainer(), hrp()
+            if cc ~= lastCC then visited, lastCC = {}, cc end
+            if cc and r then
+                local coin
+                if S.farmMode == "Nearest" then
+                    local best = math.huge
+                    for _, c in ipairs(cc:GetChildren()) do
+                        if c:IsA("BasePart") and not visited[c] then
+                            local d = (r.Position - c.Position).Magnitude
+                            if d < best then best, coin = d, c end
+                        end
+                    end
+                else
+                    for _, c in ipairs(cc:GetChildren()) do
+                        if c:IsA("BasePart") and not visited[c] then coin = c break end
+                    end
+                end
+                if coin then
+                    visited[coin] = true
+                    local dist = (r.Position - coin.Position).Magnitude
+                    local tw = TS:Create(r, TweenInfo.new(dist / 28, Enum.EasingStyle.Linear), {CFrame = coin.CFrame})
+                    tw:Play()
+                    local t0 = tick()
+                    while tw.PlaybackState == Enum.PlaybackState.Playing and coin.Parent and S.farm and tick() - t0 < 8 do
+                        r.AssemblyLinearVelocity = Vector3.zero
+                        RS.Heartbeat:Wait()
+                    end
+                    tw:Cancel()
+                    task.wait(0.1)
+                end
+            end
+        end
+    end
+end)
+
+-- ========= Webhook (على الويب هوك حقك أنت) =========
+local httpReq = (syn and syn.request) or (http and http.request) or http_request or request
+local function sendWebhook(text)
+    if WEBHOOK_URL == "" or not httpReq then return false end
+    local ok = pcall(function()
+        httpReq({
+            Url = WEBHOOK_URL,
+            Method = "POST",
+            Headers = {["Content-Type"] = "application/json"},
+            Body = HttpService:JSONEncode({content = text}),
+        })
+    end)
+    return ok
+end
+
+local function rolesText()
+    local m, s = findByRole("Murderer"), findByRole("Sheriff")
+    return ("MM2 | Murderer: %s | Sheriff: %s"):format(m and m.Name or "?", s and s.Name or "?")
+end
+
+task.spawn(function()
+    local lastKey = ""
+    while true do
+        task.wait(2)
+        if S.webhook then
+            local key = rolesText()
+            if key ~= lastKey and not key:find("%?.*%?") then
+                lastKey = key
+                sendWebhook(key)
+            end
+        end
+    end
+end)
+
+-- ==================================================
+-- ===================== GUI ========================
+-- ==================================================
+local gui = Instance.new("ScreenGui")
+gui.Name = "MRRIMM2"
+gui.ResetOnSpawn = false
+pcall(function() gui.Parent = (gethui and gethui()) or game:GetService("CoreGui") end)
+if not gui.Parent then gui.Parent = LP:WaitForChild("PlayerGui") end
+
+local C = {
+    win   = Color3.fromRGB(13, 13, 14),
+    side  = Color3.fromRGB(16, 16, 17),
+    card  = Color3.fromRGB(19, 19, 20),
+    row   = Color3.fromRGB(24, 24, 26),
+    line  = Color3.fromRGB(34, 34, 36),
+    text  = Color3.fromRGB(205, 205, 208),
+    dim   = Color3.fromRGB(120, 120, 126),
+    off   = Color3.fromRGB(52, 52, 56),
+    on    = Color3.fromRGB(120, 130, 255),
+    sel   = Color3.fromRGB(28, 28, 30),
+}
+
+local function make(class, props, parent)
+    local o = Instance.new(class)
+    for k, v in pairs(props) do o[k] = v end
+    o.Parent = parent
+    return o
+end
+local function round(o, r) return make("UICorner", {CornerRadius = UDim.new(0, r)}, o) end
+local function label(parent, text, size, color, font, pos, sz, align)
+    return make("TextLabel", {
+        BackgroundTransparency = 1, Text = text, TextSize = size, TextColor3 = color,
+        Font = font or Enum.Font.GothamMedium, Position = pos or UDim2.new(),
+        Size = sz or UDim2.new(1, 0, 1, 0), TextXAlignment = align or Enum.TextXAlignment.Left,
+    }, parent)
+end
+
+local win = make("Frame", {
+    Size = UDim2.fromOffset(580, 420), Position = UDim2.new(0.5, -290, 0.5, -210),
+    BackgroundColor3 = C.win, Visible = false, ClipsDescendants = true,
+}, gui)
+round(win, 10)
+make("UIStroke", {Color = C.line, Thickness = 1}, win)
+
+-- drag + dots
+local top = make("Frame", {Size = UDim2.new(1, 0, 0, 34), BackgroundTransparency = 1, Active = true}, win)
+for i, col in ipairs({Color3.fromRGB(255, 95, 86), Color3.fromRGB(255, 189, 46), Color3.fromRGB(60, 60, 62)}) do
+    local d = make("TextButton", {
+        Size = UDim2.fromOffset(10, 10), Position = UDim2.fromOffset(12 + (i - 1) * 16, 12),
+        BackgroundColor3 = col, Text = "", AutoButtonColor = false,
+    }, top)
+    round(d, 5)
+    if i == 1 then d.MouseButton1Click:Connect(function()
+        for k in pairs(S) do if type(S[k]) == "boolean" then S[k] = false end end
+        setXray(false) stopFly() clearESP() gui:Destroy()
+    end) end
+    if i == 2 then d.MouseButton1Click:Connect(function() win.Visible = false end) end
+end
+
+do
+    local dragging, start, startPos
+    top.InputBegan:Connect(function(i)
+        if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+            dragging, start, startPos = true, i.Position, win.Position
+        end
+    end)
+    UIS.InputChanged:Connect(function(i)
+        if dragging and (i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch) then
+            local d = i.Position - start
+            win.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
+        end
+    end)
+    UIS.InputEnded:Connect(function(i)
+        if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then dragging = false end
     end)
 end
 
--- ========= Neon Splash: MRRI > MM2 =========
-local gui = Instance.new("ScreenGui")
-gui.Name = "MRRISplash"
-gui.ResetOnSpawn = false
-gui.IgnoreGuiInset = true
-gui.DisplayOrder = 999
-pcall(function() gui.Parent = (gethui and gethui()) or game:GetService("CoreGui") end)
-if not gui.Parent then gui.Parent = LocalPlayer:WaitForChild("PlayerGui") end
+-- sidebar
+local side = make("Frame", {Size = UDim2.new(0, 170, 1, 0), BackgroundColor3 = C.side, BorderSizePixel = 0}, win)
+make("Frame", {Size = UDim2.new(0, 1, 1, 0), Position = UDim2.new(1, -1, 0, 0), BackgroundColor3 = C.line, BorderSizePixel = 0}, side)
+label(side, "MRRI . MM2", 20, Color3.new(1, 1, 1), Enum.Font.GothamBlack, UDim2.fromOffset(18, 42), UDim2.fromOffset(140, 24))
+label(side, "add me discord: ry6r", 11, C.dim, Enum.Font.Gotham, UDim2.fromOffset(18, 66), UDim2.fromOffset(150, 16))
+make("Frame", {Size = UDim2.new(1, -1, 0, 1), Position = UDim2.fromOffset(0, 94), BackgroundColor3 = C.line, BorderSizePixel = 0}, side)
 
--- خلفية متحركة
-local bg = Instance.new("Frame")
-bg.Size = UDim2.fromScale(1, 1)
-bg.BackgroundColor3 = Color3.new(1, 1, 1)
-bg.BorderSizePixel = 0
-bg.Parent = gui
-local grad = Instance.new("UIGradient", bg)
+local nav = make("Frame", {Size = UDim2.new(1, -1, 0, 300), Position = UDim2.fromOffset(0, 104), BackgroundTransparency = 1}, side)
+make("UIListLayout", {Padding = UDim.new(0, 4), HorizontalAlignment = Enum.HorizontalAlignment.Center}, nav)
 
--- ألواح نيون عائمة
-local orbs = {}
-for i = 1, 14 do
-    local o = Instance.new("Frame")
-    local sz = math.random(30, 110)
-    o.Size = UDim2.fromOffset(sz, sz)
-    o.Position = UDim2.fromScale(math.random(), math.random())
-    o.BackgroundColor3 = Color3.fromHSV(math.random(), 0.9, 1)
-    o.BackgroundTransparency = 0.7
-    o.BorderSizePixel = 0
-    o.Parent = bg
-    Instance.new("UICorner", o).CornerRadius = UDim.new(1, 0)
-    orbs[i] = {f = o, vx = (math.random() - 0.5) * 0.05, vy = (math.random() - 0.5) * 0.05, ph = math.random() * 6}
+-- profile
+make("Frame", {Size = UDim2.new(1, -1, 0, 1), Position = UDim2.new(0, 0, 1, -62), BackgroundColor3 = C.line, BorderSizePixel = 0}, side)
+local av = make("ImageLabel", {Size = UDim2.fromOffset(34, 34), Position = UDim2.new(0, 14, 1, -48), BackgroundColor3 = C.row}, side)
+round(av, 17)
+task.spawn(function()
+    pcall(function()
+        av.Image = Players:GetUserThumbnailAsync(LP.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size100x100)
+    end)
+end)
+label(side, LP.DisplayName, 12, C.text, Enum.Font.GothamBold, UDim2.new(0, 56, 1, -50), UDim2.fromOffset(105, 16))
+label(side, "@" .. LP.Name, 10, C.dim, Enum.Font.Gotham, UDim2.new(0, 56, 1, -34), UDim2.fromOffset(105, 14))
+
+-- content
+local header = label(win, "Main", 14, C.text, Enum.Font.GothamBold, UDim2.fromOffset(222, 14), UDim2.fromOffset(200, 24))
+make("Frame", {Size = UDim2.new(1, -171, 0, 1), Position = UDim2.fromOffset(171, 56), BackgroundColor3 = C.line, BorderSizePixel = 0}, win)
+
+local pages, navBtns = {}, {}
+local current
+
+local function showPage(name)
+    current = name
+    header.Text = name
+    for n, p in pairs(pages) do p.Visible = (n == name) end
+    for n, b in pairs(navBtns) do
+        b.BackgroundTransparency = (n == name) and 0 or 1
+        b.TextColor3 = (n == name) and Color3.new(1, 1, 1) or C.dim
+    end
 end
 
--- البطاقة
-local card = Instance.new("Frame")
-card.Size = UDim2.fromOffset(380, 190)
-card.Position = UDim2.new(0.5, -190, 0.5, -95)
-card.BackgroundColor3 = Color3.fromRGB(8, 6, 18)
-card.BackgroundTransparency = 0.15
-card.Parent = bg
-Instance.new("UICorner", card).CornerRadius = UDim.new(0, 16)
-local cs = Instance.new("UIStroke", card)
-cs.Thickness = 3
-cs.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+local function newPage(name, icon)
+    local b = make("TextButton", {
+        Size = UDim2.new(1, -20, 0, 34), BackgroundColor3 = C.sel, BackgroundTransparency = 1,
+        Text = "   " .. icon .. "   " .. name, TextColor3 = C.dim, Font = Enum.Font.GothamMedium,
+        TextSize = 13, TextXAlignment = Enum.TextXAlignment.Left, AutoButtonColor = false,
+    }, nav)
+    round(b, 8)
+    navBtns[name] = b
+    b.MouseButton1Click:Connect(function() showPage(name) end)
 
-local title = Instance.new("TextLabel")
-title.Size = UDim2.new(1, 0, 0, 60)
-title.Position = UDim2.fromOffset(0, 22)
-title.BackgroundTransparency = 1
-title.Text = "MRRI > MM2"
-title.Font = Enum.Font.GothamBlack
-title.TextSize = 40
-title.TextColor3 = Color3.new(1, 1, 1)
-title.Parent = card
-local ts = Instance.new("UIStroke", title)
-ts.Thickness = 2
+    local holder = make("Frame", {
+        Size = UDim2.new(1, -207, 1, -84), Position = UDim2.fromOffset(189, 70),
+        BackgroundColor3 = C.card, Visible = false,
+    }, win)
+    round(holder, 10)
+    make("UIStroke", {Color = C.line, Thickness = 1}, holder)
+    local sc = make("ScrollingFrame", {
+        Size = UDim2.new(1, -8, 1, -8), Position = UDim2.fromOffset(4, 4), BackgroundTransparency = 1,
+        BorderSizePixel = 0, ScrollBarThickness = 3, ScrollBarImageColor3 = C.off,
+        CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y,
+    }, holder)
+    make("UIListLayout", {Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder}, sc)
+    make("UIPadding", {PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8), PaddingTop = UDim.new(0, 8)}, sc)
+    pages[name] = holder
+    return sc
+end
 
-local status = Instance.new("TextLabel")
-status.Size = UDim2.new(1, 0, 0, 20)
-status.Position = UDim2.fromOffset(0, 100)
-status.BackgroundTransparency = 1
-status.Text = "starting..."
-status.Font = Enum.Font.GothamMedium
-status.TextSize = 13
-status.TextColor3 = Color3.fromRGB(200, 200, 230)
-status.Parent = card
+local function row(page, h)
+    return make("Frame", {Size = UDim2.new(1, -6, 0, h or 38), BackgroundTransparency = 1}, page)
+end
 
-local barBg = Instance.new("Frame")
-barBg.Size = UDim2.new(1, -60, 0, 12)
-barBg.Position = UDim2.new(0, 30, 0, 135)
-barBg.BackgroundColor3 = Color3.fromRGB(25, 20, 45)
-barBg.Parent = card
-Instance.new("UICorner", barBg).CornerRadius = UDim.new(0, 6)
-local fill = Instance.new("Frame")
-fill.Size = UDim2.new(0, 0, 1, 0)
-fill.BackgroundColor3 = Color3.new(1, 1, 1)
-fill.Parent = barBg
-Instance.new("UICorner", fill).CornerRadius = UDim.new(0, 6)
-local fg = Instance.new("UIGradient", fill)
+local function addToggle(page, text, key, cb)
+    local r = row(page)
+    label(r, text, 13, C.text, Enum.Font.GothamMedium, UDim2.fromOffset(8, 0), UDim2.new(1, -70, 1, 0))
+    local sw = make("TextButton", {
+        Size = UDim2.fromOffset(40, 22), Position = UDim2.new(1, -44, 0.5, -11),
+        BackgroundColor3 = S[key] and C.on or C.off, Text = "", AutoButtonColor = false,
+    }, r)
+    round(sw, 11)
+    local knob = make("Frame", {
+        Size = UDim2.fromOffset(16, 16), BackgroundColor3 = Color3.new(1, 1, 1),
+        Position = S[key] and UDim2.fromOffset(21, 3) or UDim2.fromOffset(3, 3),
+    }, sw)
+    round(knob, 8)
+    sw.MouseButton1Click:Connect(function()
+        S[key] = not S[key]
+        TS:Create(sw, TweenInfo.new(0.15), {BackgroundColor3 = S[key] and C.on or C.off}):Play()
+        TS:Create(knob, TweenInfo.new(0.15), {Position = S[key] and UDim2.fromOffset(21, 3) or UDim2.fromOffset(3, 3)}):Play()
+        if cb then cb(S[key]) end
+    end)
+end
 
--- أنيميشن
-local hue, t = 0, 0
-local conn = RS.RenderStepped:Connect(function(dt)
+local function addAction(page, text, cb, arrow)
+    local r = row(page)
+    local b = make("TextButton", {
+        Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1, Text = "", AutoButtonColor = false,
+    }, r)
+    label(b, text, 13, C.text, Enum.Font.GothamMedium, UDim2.fromOffset(8, 0), UDim2.new(1, -40, 1, 0))
+    local ar = label(b, arrow or ">", 14, C.dim, Enum.Font.GothamBold, UDim2.new(1, -28, 0, 0), UDim2.fromOffset(20, 38), Enum.TextXAlignment.Center)
+    b.MouseEnter:Connect(function() ar.TextColor3 = Color3.new(1, 1, 1) end)
+    b.MouseLeave:Connect(function() ar.TextColor3 = C.dim end)
+    b.MouseButton1Click:Connect(function() cb(b, ar) end)
+    return b
+end
+
+local function addInput(page, placeholder)
+    local r = row(page)
+    local box = make("TextBox", {
+        Size = UDim2.new(1, -4, 0, 32), Position = UDim2.fromOffset(0, 3),
+        BackgroundColor3 = C.row, TextColor3 = Color3.new(1, 1, 1),
+        PlaceholderText = placeholder, PlaceholderColor3 = C.dim, Text = "", ClearTextOnFocus = false,
+        Font = Enum.Font.GothamMedium, TextSize = 12,
+    }, r)
+    round(box, 8)
+    make("UIPadding", {PaddingLeft = UDim.new(0, 10)}, box)
+    return box
+end
+
+local function flash(btn, msg)
+    local old = btn.Text
+    btn.Text = msg
+    task.wait(1)
+    btn.Text = old
+end
+
+-- ---------- Main ----------
+local pMain = newPage("Main", "◆")
+addToggle(pMain, "Auto Farm", "farm")
+do
+    local r = row(pMain)
+    local b = make("TextButton", {
+        Size = UDim2.new(1, -4, 0, 32), Position = UDim2.fromOffset(0, 3), BackgroundColor3 = C.row,
+        Text = "   Farm Mode • " .. S.farmMode, TextColor3 = C.dim, Font = Enum.Font.GothamMedium,
+        TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left, AutoButtonColor = false,
+    }, r)
+    round(b, 8)
+    b.MouseButton1Click:Connect(function()
+        S.farmMode = (S.farmMode == "Nearest") and "Sequential" or "Nearest"
+        b.Text = "   Farm Mode • " .. S.farmMode
+        visited = {}
+    end)
+end
+addToggle(pMain, "Automatically Grab Gun", "gun")
+addToggle(pMain, "Dodge Thrown Knife", "knife")
+addToggle(pMain, "Auto End Round", "endround")
+addAction(pMain, "Teleport To Lobby", tpLobby)
+addAction(pMain, "Teleport To Map", tpMap)
+
+-- ---------- Target ----------
+local pTarget = newPage("Target", "◎")
+local targetBox = addInput(pTarget, "اكتب اسم اللاعب...")
+addAction(pTarget, "Target Fling", function(b)
+    local t = findPlayer(targetBox.Text)
+    if not t then flash(b, "ما لقيته!") return end
+    targetBox.Text = t.Name
+    task.spawn(fling, t)
+end)
+addAction(pTarget, "Teleport To Player", function(b)
+    local t = findPlayer(targetBox.Text)
+    if not t then flash(b, "ما لقيته!") return end
+    targetBox.Text = t.Name
+    local tr = hrp(t)
+    if tr then tpTo(tr.CFrame) end
+end)
+addAction(pTarget, "Fling Murderer", function() task.spawn(fling, findByRole("Murderer")) end)
+addAction(pTarget, "Fling Sheriff", function() task.spawn(fling, findByRole("Sheriff")) end)
+addAction(pTarget, "Kill All (Murderer)", function() task.spawn(killAll) end)
+addAction(pTarget, "Shoot Murderer", function() task.spawn(shootMurderer) end)
+
+-- ---------- Misc ----------
+local pMisc = newPage("Misc", "✚")
+addToggle(pMisc, "Xray", "xray", setXray)
+addToggle(pMisc, "Auto Dodge (Murderer Near)", "dodge")
+addToggle(pMisc, "Anti-AFK", "afk")
+
+-- ---------- Roles ----------
+local pRoles = newPage("Roles", "☺")
+addToggle(pRoles, "ESP (Roles Through Walls)", "esp")
+local roleLabels = {}
+task.spawn(function()
+    while true do
+        task.wait(1)
+        if pages["Roles"] and pages["Roles"].Visible then
+            for _, l in pairs(roleLabels) do l:Destroy() end
+            roleLabels = {}
+            for _, p in ipairs(Players:GetPlayers()) do
+                local role = getRole(p)
+                local r = row(pRoles, 26)
+                label(r, p.Name, 12, C.text, Enum.Font.Gotham, UDim2.fromOffset(8, 0), UDim2.new(0.6, 0, 1, 0))
+                label(r, role, 12, COLORS[role], Enum.Font.GothamBold, UDim2.new(0.6, 0, 0, 0), UDim2.new(0.4, -10, 1, 0), Enum.TextXAlignment.Right)
+                table.insert(roleLabels, r)
+            end
+        end
+    end
+end)
+
+-- ---------- Webhook ----------
+local pHook = newPage("Webhook", "☍")
+local hookBox = addInput(pHook, "رابط الويب هوك حقك...")
+hookBox.FocusLost:Connect(function() WEBHOOK_URL = hookBox.Text end)
+addToggle(pHook, "Send Roles To Webhook", "webhook")
+addAction(pHook, "Send Test Message", function(b)
+    WEBHOOK_URL = hookBox.Text
+    flash(b, sendWebhook("MRRI . MM2 test") and "تم الإرسال" or "فشل")
+end)
+
+-- ---------- Player ----------
+local pPlayer = newPage("Player", "☻")
+addToggle(pPlayer, "Speed", "speed", function(on)
+    if not on then
+        local h = LP.Character and LP.Character:FindFirstChildOfClass("Humanoid")
+        if h then h.WalkSpeed = 16 end
+    end
+end)
+addToggle(pPlayer, "Fly", "fly")
+addToggle(pPlayer, "Noclip", "noclip")
+addToggle(pPlayer, "Infinite Jump", "ijump")
+
+-- ---------- Settings ----------
+local pSet = newPage("Settings", "⚙")
+do
+    local r = row(pSet)
+    label(r, "RightShift = إخفاء/إظهار القائمة", 12, C.dim, Enum.Font.Gotham, UDim2.fromOffset(8, 0))
+end
+addAction(pSet, "Destroy GUI", function()
+    for k in pairs(S) do if type(S[k]) == "boolean" then S[k] = false end end
+    setXray(false) stopFly() clearESP() gui:Destroy()
+end, "x")
+
+UIS.InputBegan:Connect(function(i, gp)
+    if not gp and i.KeyCode == Enum.KeyCode.RightShift then win.Visible = not win.Visible end
+end)
+
+showPage("Main")
+
+-- ---------- شاشة التحميل الوهمية ----------
+local load = make("Frame", {
+    Size = UDim2.fromOffset(320, 150), Position = UDim2.new(0.5, -160, 0.5, -75), BackgroundColor3 = C.win,
+}, gui)
+round(load, 12)
+make("UIStroke", {Color = C.line, Thickness = 1}, load)
+label(load, "MRRI . MM2", 24, Color3.new(1, 1, 1), Enum.Font.GothamBlack, UDim2.fromOffset(0, 16), UDim2.new(1, 0, 0, 34), Enum.TextXAlignment.Center)
+label(load, "made by almrri", 13, C.on, Enum.Font.GothamBold, UDim2.fromOffset(0, 50), UDim2.new(1, 0, 0, 18), Enum.TextXAlignment.Center)
+local barBg = make("Frame", {Size = UDim2.new(1, -50, 0, 8), Position = UDim2.fromOffset(25, 92), BackgroundColor3 = C.row}, load)
+round(barBg, 4)
+local barFill = make("Frame", {Size = UDim2.new(0, 0, 1, 0), BackgroundColor3 = C.on}, barBg)
+round(barFill, 4)
+local status = label(load, "starting...", 12, C.dim, Enum.Font.Gotham, UDim2.fromOffset(0, 108), UDim2.new(1, 0, 0, 20), Enum.TextXAlignment.Center)
+
+task.spawn(function()
+    local steps = {{"loading modules...", 0.25}, {"bypassing anti-cheat...", 0.5}, {"injecting esp...", 0.75}, {"building gui...", 0.95}, {"done.", 1}}
+    for _, st in ipairs(steps) do
+        status.Text = st[1]
+        TS:Create(barFill, TweenInfo.new(0.6, Enum.EasingStyle.Quad), {Size = UDim2.new(st[2], 0, 1, 0)}):Play()
+        task.wait(0.7)
+    end
+    task.wait(0.2)
+    load:Destroy()
+    win.Visible = true
+end)
