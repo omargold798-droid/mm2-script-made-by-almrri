@@ -824,3 +824,158 @@ task.spawn(function()
     load:Destroy()
     win.Visible = true
 end)
+-- ---------- شاشة التحميل والشعار ----------
+win.Visible = false
+
+local load = make("Frame", {
+    Size = UDim2.fromOffset(320, 150),
+    Position = UDim2.new(0.5, -160, 0.5, -75),
+    BackgroundColor3 = C.win,
+}, gui)
+
+round(load, 12)
+make("UIStroke", {Color = C.line, Thickness = 1}, load)
+
+label(
+    load, "MRRI . MM2", 24, Color3.new(1, 1, 1),
+    Enum.Font.GothamBlack,
+    UDim2.fromOffset(0, 16),
+    UDim2.new(1, 0, 0, 34),
+    Enum.TextXAlignment.Center
+)
+
+label(
+    load, "made by almrri", 13, C.on,
+    Enum.Font.GothamBold,
+    UDim2.fromOffset(0, 50),
+    UDim2.new(1, 0, 0, 18),
+    Enum.TextXAlignment.Center
+)
+
+local barBg = make("Frame", {
+    Size = UDim2.new(1, -50, 0, 8),
+    Position = UDim2.fromOffset(25, 92),
+    BackgroundColor3 = C.row,
+}, load)
+
+round(barBg, 4)
+
+local barFill = make("Frame", {
+    Size = UDim2.new(0, 0, 1, 0),
+    BackgroundColor3 = C.on,
+}, barBg)
+
+round(barFill, 4)
+
+local status = label(
+    load, "starting...", 12, C.dim,
+    Enum.Font.Gotham,
+    UDim2.fromOffset(0, 108),
+    UDim2.new(1, 0, 0, 20),
+    Enum.TextXAlignment.Center
+)
+
+-- زر الشعار المربع
+local launcher = make("TextButton", {
+    Size = UDim2.fromOffset(78, 78),
+    Position = UDim2.new(1, -100, 1, -105),
+    BackgroundColor3 = Color3.fromRGB(35, 35, 40),
+    Text = "",
+    AutoButtonColor = false,
+    Visible = false,
+    ZIndex = 20,
+}, gui)
+
+round(launcher, 18)
+
+make("UIStroke", {
+    Color = C.on,
+    Thickness = 2,
+    Transparency = 0.15,
+}, launcher)
+
+local logo = label(
+    launcher, "V", 44,
+    Color3.fromRGB(255, 255, 255),
+    Enum.Font.GothamBlack,
+    UDim2.new(0, 0, 0, 4),
+    UDim2.new(1, 0, 1, -4),
+    Enum.TextXAlignment.Center
+)
+
+logo.ZIndex = 21
+logo.TextStrokeColor3 = C.on
+logo.TextStrokeTransparency = 0.25
+
+-- حركة نبض للشعار
+task.spawn(function()
+    while launcher.Parent do
+        local grow = TS:Create(
+            launcher,
+            TweenInfo.new(0.8, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut),
+            {Size = UDim2.fromOffset(84, 84)}
+        )
+
+        local shrink = TS:Create(
+            launcher,
+            TweenInfo.new(0.8, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut),
+            {Size = UDim2.fromOffset(78, 78)}
+        )
+
+        grow:Play()
+        grow.Completed:Wait()
+
+        shrink:Play()
+        shrink.Completed:Wait()
+    end
+end)
+
+-- تأثير عند مرور الماوس
+launcher.MouseEnter:Connect(function()
+    TS:Create(
+        launcher,
+        TweenInfo.new(0.2),
+        {BackgroundColor3 = Color3.fromRGB(70, 70, 95)}
+    ):Play()
+end)
+
+launcher.MouseLeave:Connect(function()
+    TS:Create(
+        launcher,
+        TweenInfo.new(0.2),
+        {BackgroundColor3 = Color3.fromRGB(35, 35, 40)}
+    ):Play()
+end)
+
+-- الضغط على الشعار يفتح أو يغلق المنيو
+launcher.Activated:Connect(function()
+    win.Visible = not win.Visible
+end)
+
+-- شاشة التحميل
+task.spawn(function()
+    local steps = {
+        {"loading interface...", 0.25},
+        {"preparing menu...", 0.50},
+        {"preparing logo...", 0.75},
+        {"done.", 1},
+    }
+
+    for _, step in ipairs(steps) do
+        status.Text = step[1]
+
+        TS:Create(
+            barFill,
+            TweenInfo.new(0.6, Enum.EasingStyle.Quad),
+            {Size = UDim2.new(step[2], 0, 1, 0)}
+        ):Play()
+
+        task.wait(0.7)
+    end
+
+    task.wait(0.2)
+
+    load:Destroy()
+    launcher.Visible = true
+    win.Visible = false
+end)
