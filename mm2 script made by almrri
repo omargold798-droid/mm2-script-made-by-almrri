@@ -824,35 +824,37 @@ task.spawn(function()
     load:Destroy()
     win.Visible = true
 end)
--- شعار متحرك نيون أبيض وأسود
+-- ========= شعار MRRI النيون القابل للسحب =========
+
 local launcher = make("TextButton", {
     Size = UDim2.fromOffset(86, 86),
     Position = UDim2.new(1, -115, 1, -135),
-    BackgroundColor3 = Color3.fromRGB(5, 5, 5),
+    BackgroundColor3 = Color3.fromRGB(3, 3, 3),
     Text = "",
     AutoButtonColor = false,
     Visible = false,
+    Active = true,
     ZIndex = 20,
 }, gui)
 
 round(launcher, 18)
 
-local stroke = make("UIStroke", {
+local launcherStroke = make("UIStroke", {
     Color = Color3.fromRGB(255, 255, 255),
     Thickness = 3,
     Transparency = 0,
 }, launcher)
 
-local gradient = make("UIGradient", {
+local launcherGradient = make("UIGradient", {
     Color = ColorSequence.new({
         ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255)),
-        ColorSequenceKeypoint.new(0.45, Color3.fromRGB(20, 20, 20)),
+        ColorSequenceKeypoint.new(0.45, Color3.fromRGB(0, 0, 0)),
         ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 255, 255)),
     }),
     Rotation = 45,
 }, launcher)
 
-local logo = label(
+local launcherText = label(
     launcher,
     "MRRI",
     19,
@@ -863,51 +865,93 @@ local logo = label(
     Enum.TextXAlignment.Center
 )
 
-logo.ZIndex = 21
-logo.TextStrokeColor3 = Color3.fromRGB(255, 255, 255)
-logo.TextStrokeTransparency = 0
+launcherText.ZIndex = 21
+launcherText.TextStrokeColor3 = Color3.fromRGB(255, 255, 255)
+launcherText.TextStrokeTransparency = 0
 
--- دوران النيون
+-- حفظ مكان الشعار
+local savedPosition = launcher.Position
+local dragging = false
+local dragStart
+local dragStartPosition
+local floatClock = 0
+local clickStart
+
+-- تحريك النيون
 task.spawn(function()
     while launcher.Parent do
-        gradient.Rotation = (gradient.Rotation + 2) % 360
-        stroke.Transparency = 0.1 + math.abs(math.sin(os.clock() * 3)) * 0.45
+        launcherGradient.Rotation = (launcherGradient.Rotation + 2) % 360
+        launcherStroke.Transparency =
+            0.05 + math.abs(math.sin(os.clock() * 3)) * 0.45
         task.wait(0.03)
     end
 end)
 
--- حركة المربع للأعلى والأسفل
-task.spawn(function()
-    local baseX, baseY = -115, -135
+-- حركة الطفو الخفيفة
+RS.RenderStepped:Connect(function(deltaTime)
+    if not launcher.Parent or dragging then return end
 
-    while launcher.Parent do
-        local up = TS:Create(
-            launcher,
-            TweenInfo.new(1.2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut),
-            {
-                Position = UDim2.new(1, baseX, 1, baseY - 14),
-                Rotation = 4,
-            }
-        )
+    floatClock += deltaTime
 
-        local down = TS:Create(
-            launcher,
-            TweenInfo.new(1.2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut),
-            {
-                Position = UDim2.new(1, baseX, 1, baseY),
-                Rotation = -4,
-            }
-        )
+    local floatingY = math.sin(floatClock * 2.2) * 8
 
-        up:Play()
-        up.Completed:Wait()
+    launcher.Position = UDim2.new(
+        savedPosition.X.Scale,
+        savedPosition.X.Offset,
+        savedPosition.Y.Scale,
+        savedPosition.Y.Offset + floatingY
+    )
+end)
 
-        down:Play()
-        down.Completed:Wait()
+-- بدء السحب أو الضغط
+launcher.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1
+        or input.UserInputType == Enum.UserInputType.Touch then
+
+        dragging = true
+        clickStart = input.Position
+        dragStart = input.Position
+        dragStartPosition = savedPosition
     end
 end)
 
--- تكبير بسيط عند لمس الشعار
+-- سحب الشعار بالماوس
+UIS.InputChanged:Connect(function(input)
+    if not dragging then return end
+
+    if input.UserInputType == Enum.UserInputType.MouseMovement
+        or input.UserInputType == Enum.UserInputType.Touch then
+
+        local difference = input.Position - dragStart
+
+        savedPosition = UDim2.new(
+            dragStartPosition.X.Scale,
+            dragStartPosition.X.Offset + difference.X,
+            dragStartPosition.Y.Scale,
+            dragStartPosition.Y.Offset + difference.Y
+        )
+
+        launcher.Position = savedPosition
+    end
+end)
+
+-- إنهاء السحب وفتح القائمة عند الضغط فقط
+UIS.InputEnded:Connect(function(input)
+    if input.UserInputType ~= Enum.UserInputType.MouseButton1
+        and input.UserInputType ~= Enum.UserInputType.Touch then
+        return
+    end
+
+    local movedDistance = (input.Position - clickStart).Magnitude
+    dragging = false
+
+    -- إذا لم يتحرك الشعار، يعتبر ذلك ضغطة لفتح القائمة
+    if movedDistance < 8 then
+        win.Visible = not win.Visible
+    end
+end)
+
+-- تأثير عند مرور الماوس
 launcher.MouseEnter:Connect(function()
     TS:Create(
         launcher,
@@ -925,15 +969,7 @@ launcher.MouseLeave:Connect(function()
         TweenInfo.new(0.2),
         {
             Size = UDim2.fromOffset(86, 86),
-            BackgroundColor3 = Color3.fromRGB(5, 5, 5),
+            BackgroundColor3 = Color3.fromRGB(3, 3, 3),
         }
     ):Play()
 end)
-
--- فتح وإغلاق المنيو
-launcher.Activated:Connect(function()
-    win.Visible = not win.Visible
-end)
-load:Destroy()
-launcher.Visible = true
-win.Visible = false
